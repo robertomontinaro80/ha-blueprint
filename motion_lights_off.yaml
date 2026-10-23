@@ -1,0 +1,58 @@
+blueprint:
+  name: Spegni luci quando non c'è movimento
+  description: >
+    Spegne le luci selezionate quando il sensore di movimento non rileva più
+    nessuno nella stanza per il numero di secondi scelto (0 = spegnimento
+    immediato).
+  domain: automation
+  author: Roberto
+  input:
+    motion_sensor:
+      name: Sensore di movimento
+      description: Sensore di movimento/presenza/occupazione della stanza.
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+              device_class:
+                - motion
+                - occupancy
+                - presence
+    lights:
+      name: Luci da spegnere
+      description: Lista delle luci da spegnere.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: light
+    no_motion_wait:
+      name: Ritardo (secondi)
+      description: >
+        Secondi senza movimento da attendere prima di spegnere le luci.
+        Se il sensore rileva di nuovo movimento durante l'attesa, il
+        conteggio si annulla.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 3600
+          step: 1
+          unit_of_measurement: s
+          mode: box
+
+mode: restart
+max_exceeded: silent
+
+triggers:
+  - trigger: state
+    entity_id: !input motion_sensor
+    from: "on"
+    to: "off"
+    for:
+      seconds: !input no_motion_wait
+
+actions:
+  - action: light.turn_off
+    target:
+      entity_id: !input lights
