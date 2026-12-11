@@ -1,0 +1,140 @@
+blueprint:
+  name: Motion-activated Light
+  description: Turn on a light when motion is detected.
+  domain: automation
+  source_url: https://github.com/robertomontinaro80/ha-blueprint/blob/main/motion_lights_on.yaml
+  author: Roberto Montinaro
+  input:
+    motion_entity:
+      name: Motion Sensor
+      selector:
+        entity:
+          domain: binary_sensor
+          device_class: motion
+    illuminance_sensor:
+      name: Lux sensor
+      selector:
+        entity:
+          domain: sensor
+          device_class: illuminance
+    light_target:
+      name: Light
+      selector:
+        target:
+          entity:
+            domain: light
+    boolean_helper:
+      name: Boolean condition activation
+      selector:        
+        entity:
+          multiple: true
+          domain: 
+          - binary_sensor
+          - input_boolean
+    lux_evaluation_enabled:
+      name: Enable lux evaluation.
+      default: 'off'
+      selector:
+        boolean:
+    lux_threshold:
+      name: Luminance threshold
+      description: Set the luminance threshold to turn on light.
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 200
+          unit_of_measurement: lx
+    no_motion_wait:
+      name: Wait time
+      description: Time to leave the light on after last motion is detected.
+      default: 10
+      selector:
+        number:
+          min: 0
+          max: 300
+          unit_of_measurement: seconds
+    brightness:
+      name: Brightness
+      description: Brightness of the light(s) when turning on
+      default: 50
+      selector:
+        number:
+          min: 0.0
+          max: 100.0
+          mode: slider
+          step: 1.0
+          unit_of_measurement: '%'
+          
+
+# If motion is detected within the delay,
+# we restart the script.
+mode: restart
+max_exceeded: silent
+
+variables:
+  lux_evaluation_enabled: !input lux_evaluation_enabled
+  lux_threshold: !input lux_threshold
+  motion_entity: !input motion_entity
+  illuminance_sensor: !input illuminance_sensor
+  boolean_helper: !input boolean_helper
+  brightness: !input brightness  
+  
+trigger:
+  platform: state
+  entity_id: !input motion_entity
+  from: "off"
+  to: "on"
+
+condition:
+  condition: and
+  conditions:
+    - condition: state
+      entity_id: !input boolean_helper
+      state: 'on'
+    - condition: or
+      conditions:
+        - condition: template
+          value_template: "{{ lux_evaluation_enabled == 'off' }}"
+        - condition: numeric_state
+          entity_id: !input illuminance_sensor
+          below: !input lux_threshold
+        
+#condition:  
+#  - condition: template
+#    value_template: "{{ lux_evaluation_enabled }}"
+#  - condition: numeric_state
+#    entity_id: !input illuminance_sensor
+#    below: !input lux_threshold      
+#
+#condition:
+#  alias: "bool input and luminance sensor below threshold"
+#  and:
+#    - condition: state
+#      entity_id: !input boolean_helper
+#      state: 'on'
+#    - or:
+#      - condition: template
+#        value_template: "{{ lux_evaluation_enabled == 'off' }}"
+#      - condition: numeric_state
+#        entity_id: !input illuminance_sensor
+#        below: !input lux_threshold       
+
+
+action:
+  - alias: "Turn on the light"
+    service: light.turn_on
+    target: !input light_target
+    data:
+      brightness_pct: !input brightness
+  - alias: "Wait until there is no motion from device"
+    wait_for_trigger:
+      platform: state
+      entity_id: !input motion_entity
+      from: "on"
+      to: "off"
+  - alias: "Wait the number of seconds that has been set"
+    delay: !input no_motion_wait
+  - alias: "Turn off the light"
+    service: light.turn_off
+    target: !input light_target
